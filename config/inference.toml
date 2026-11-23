@@ -1,0 +1,21 @@
+# Native Metal inference. Restart after changing these values.
+host = "127.0.0.1"
+port = 8088
+model_alias = "inkling-2-mini"
+# Coding default: 128K tokens. The native maximum remains 1M via a local override.
+context = 131072
+parallel = 1
+threads = 8
+gpu_layers = 99
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+min_p = 0.0
+# The embedded template defaults to high; low is better for interactive use.
+reasoning_effort = "low"
+startup_timeout_seconds = 600
+# Unload model memory after five idle minutes; reload on the next request.
+sleep_idle_seconds = 300
+# Service ceilings apply to all clients, including reasoning tokens.
+max_output_tokens = 65536
+request_timeout_seconds = 1800

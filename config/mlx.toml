@@ -1,0 +1,13 @@
+# MLX runs separately from the llama.cpp backend. Restart after edits.
+host = "127.0.0.1"
+port = 8089
+model_alias = "inkling-2-mini"
+# Coding default: 128K tokens. The native maximum remains 1M via a local override.
+context = 131072
+parallel = 1
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+min_p = 0.0
+reasoning_effort = "low"
+startup_timeout_seconds = 600

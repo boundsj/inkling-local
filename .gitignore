@@ -1,0 +1,16 @@
+local/
+.agent-artifacts/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+!.env.example
+*.gguf
+*.safetensors
+*.partial
+*.local.toml
+*.local.json
+*.local.md
+node_modules/
+.venv/

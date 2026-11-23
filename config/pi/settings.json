@@ -1,0 +1,12 @@
+{
+  "defaultProvider": "inkling",
+  "defaultModel": "inkling-2-mini",
+  "defaultThinkingLevel": "low",
+  "enabledModels": ["inkling/inkling-2-mini"],
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 8192,
+    "keepRecentTokens": 16384
+  },
+  "branchSummary": { "reserveTokens": 4096 }
+}
