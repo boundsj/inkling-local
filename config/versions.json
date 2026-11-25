@@ -1,21 +1,36 @@
 {
   "runtime": {
-    "version": "b12588-mix-c0c3de8",
-    "url": "https://github.com/unslothai/llama.cpp/releases/download/b12588-mix-c0c3de8/llama-b12588-mix-c0c3de8-bin-macos-arm64.tar.gz",
-    "sha256": "229def18e27ed740ec4f3a6508f084b25630e08d8a87ada40b00622fc496ceb8"
+    "version": "b12676",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12676/llama-b12676-bin-macos-arm64.tar.gz",
+    "sha256": "a222d1ba06a3f0215fa7d22f372af6ba74c5b4cfca5f6b2aa6974c7b63017b59"
   },
   "model_repository": "unsloth/Inkling-2-Mini-GGUF",
-  "model_revision": "ea0c79b2ecd73669e774c8519b79bfabfddbc027",
+  "model_revision": "8078d149286eec7193795413b9e0643da6d11fa1",
   "files": [
     {
       "name": "Inkling-2-Mini-UD-Q8_K_XL.gguf",
-      "size": 22867451616,
-      "sha256": "dfb04bf37bee457f98800989dedf93ec442ede8636dbea9433992f1e527e9a41"
+      "size": 22867452896,
+      "sha256": "2da51788d43a17e1f033bec420fa83ba9cb87ac1f0130dc9135a4d2ed2678b68"
     },
     {
       "name": "mmproj-F16.gguf",
       "size": 639348160,
       "sha256": "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
     }
-  ]
+  ],
+  "variants": {
+    "unbound": {
+      "repository": "nokeepai/Inkling-2-Mini-Unbound-GGUF",
+      "revision": "f3c6e33c45f70ab9d1eba8ba018081557e34d034",
+      "lora": {
+        "name": "Inkling-2-Mini-Unbound-v2.1-LoRA-r64.gguf",
+        "size": 140001536,
+        "sha256": "22ffcf0ddbaca92442ebaf2928ff877e72ed86dea837f3e3503a43c545177b0f"
+      },
+      "defaults": {
+        "temperature": 0.6,
+        "top_p": 0.95
+      }
+    }
+  }
 }

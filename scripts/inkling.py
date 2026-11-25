@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from setup import ROOT, LOCAL, digest, setup
+from setup import ROOT, LOCAL, digest, lora_path, setup, variant_files, variant_spec
 
 def service_label():
     """Follow an existing owned job; new checkouts get a distinct generic label."""
@@ -44,7 +44,7 @@ KEY = LOCAL / "secrets/api-key"
 LOG = LOCAL / "logs/server.log"
 
 
-def config():
+def config(variant=None):
     with (ROOT / "config/inference.toml").open("rb") as source:
         value = tomllib.load(source)
     override = LOCAL / "inference.toml"
@@ -55,6 +55,10 @@ def config():
         if unknown:
             raise RuntimeError("Unknown local configuration fields: " + ", ".join(sorted(unknown)))
         value.update(updates)
+    if variant is not None:
+        spec = variant_spec(manifest(), variant)
+        value.update(spec.get("defaults", {}))
+        value["variant"] = variant
     return validate_config(value)
 
 
@@ -63,6 +67,10 @@ def validate_config(value):
         raise RuntimeError("Keep host=127.0.0.1; use an SSH tunnel for other machines.")
     if value["reasoning_effort"] not in ("minimal", "low", "medium", "high", "max"):
         raise RuntimeError("Invalid reasoning_effort: use minimal, low, medium, high, or max.")
+    variant = value.get("variant")
+    if variant is not None:
+        if not isinstance(variant, str) or variant not in manifest().get("variants", {}):
+            raise RuntimeError(f"Unknown variant: {variant}")
     for name, low, high in [("port", 1024, 65535), ("context", 1024, 1048576),
                             ("parallel", 1, 4), ("threads", 1, 16),
                             ("startup_timeout_seconds", 10, 1800),
@@ -78,6 +86,10 @@ def validate_config(value):
 
 def manifest():
     return json.loads((ROOT / "config/versions.json").read_text())
+
+
+def variant_names():
+    return sorted(manifest().get("variants", {}))
 
 
 def server_path():
@@ -153,14 +165,19 @@ def port_busy(cfg):
     return False
 
 
-def prerequisites(check_hashes=False):
+def prerequisites(check_hashes=False, variant=None):
     binary = server_path()
     if not os.access(binary, os.X_OK):
         raise RuntimeError("llama-server is not executable. Run ./inkling setup.")
-    for item in manifest()["files"]:
+    spec = manifest()
+    files = list(spec["files"])
+    if variant is not None:
+        files.extend(variant_files(spec, variant))
+    setup_cmd = f"./inkling setup {variant}" if variant is not None else "./inkling setup"
+    for item in files:
         path = LOCAL / "models" / item["name"]
         if not path.exists() or path.stat().st_size != item["size"]:
-            raise RuntimeError(f"Missing or incomplete {item['name']}. Run ./inkling setup.")
+            raise RuntimeError(f"Missing or incomplete {item['name']}. Run {setup_cmd}.")
         if check_hashes and digest(path) != item["sha256"]:
             raise RuntimeError(f"Checksum mismatch: {item['name']}")
     if not KEY.exists() or not KEY.read_text().strip():
@@ -170,21 +187,26 @@ def prerequisites(check_hashes=False):
 
 
 def arguments(cfg):
-    return [str(server_path()),
-            "--model", str(LOCAL / "models" / manifest()["files"][0]["name"]),
-            "--mmproj", str(LOCAL / "models" / manifest()["files"][1]["name"]),
-            "--alias", cfg["model_alias"],
-            "--host", cfg["host"], "--port", str(cfg["port"]),
-            "--ctx-size", str(cfg["context"]), "--parallel", str(cfg["parallel"]),
-            "--threads", str(cfg["threads"]), "--n-gpu-layers", str(cfg["gpu_layers"]),
-            "--temp", str(cfg["temperature"]), "--top-p", str(cfg["top_p"]),
-            "--top-k", str(cfg["top_k"]), "--min-p", str(cfg["min_p"]),
-            "--reasoning-effort", cfg["reasoning_effort"],
-            "--sleep-idle-seconds", str(cfg["sleep_idle_seconds"]),
-            "--n-predict", str(min(4096, cfg["max_output_tokens"], cfg["context"] - 1)),
-            "--api-key-file", str(KEY), "--jinja", "--offline",
-            "--no-context-shift", "--cors-origins", "localhost", "--no-webui",
-            "--log-colors", "off", "--log-timestamps"]
+    spec = manifest()
+    args = [str(server_path()),
+            "--model", str(LOCAL / "models" / spec["files"][0]["name"]),
+            "--mmproj", str(LOCAL / "models" / spec["files"][1]["name"])]
+    lora = lora_path(spec, cfg.get("variant"), LOCAL)
+    if lora is not None:
+        args.extend(["--lora", str(lora)])
+    args.extend(["--alias", cfg["model_alias"],
+                 "--host", cfg["host"], "--port", str(cfg["port"]),
+                 "--ctx-size", str(cfg["context"]), "--parallel", str(cfg["parallel"]),
+                 "--threads", str(cfg["threads"]), "--n-gpu-layers", str(cfg["gpu_layers"]),
+                 "--temp", str(cfg["temperature"]), "--top-p", str(cfg["top_p"]),
+                 "--top-k", str(cfg["top_k"]), "--min-p", str(cfg["min_p"]),
+                 "--reasoning-effort", cfg["reasoning_effort"],
+                 "--sleep-idle-seconds", str(cfg["sleep_idle_seconds"]),
+                 "--n-predict", str(min(4096, cfg["max_output_tokens"], cfg["context"] - 1)),
+                 "--api-key-file", str(KEY), "--jinja", "--offline",
+                 "--no-context-shift", "--cors-origins", "localhost", "--no-webui",
+                 "--log-colors", "off", "--log-timestamps"])
+    return args
 
 
 def backend_pid(current, strict=True):
@@ -230,20 +252,26 @@ def down():
     raise RuntimeError("Server shutdown is not confirmed. Check ./inkling status.")
 
 
-def up():
-    cfg = config()
+def up(variant=None):
+    cfg = config() if variant is None else config(variant)
     existing = job()
     if existing is not None:
         if ready():
+            active_variant = active_config().get("variant")
+            if active_variant != variant:
+                raise RuntimeError(
+                    f"Already running ({active_variant or 'default'}). "
+                    f"Run ./inkling down before starting {variant or 'default'}."
+                )
             print("Already running. Use down then up to apply configuration changes.")
             return
         raise RuntimeError("A server job exists but is not ready. Check logs, then run down before up.")
     if port_busy(cfg):
         raise RuntimeError(f"Port {cfg['port']} is already in use; no process was stopped.")
-    if missing_parts():
+    if missing_parts() if variant is None else missing_parts(variant):
         print("Missing runtime, model, or API key. Downloading and verifying setup files…", flush=True)
-        setup()
-    prerequisites()
+        setup() if variant is None else setup(variant)
+    prerequisites() if variant is None else prerequisites(variant=variant)
     LOG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if LOG.exists():
         LOG.replace(LOG.with_suffix(".previous.log"))
@@ -262,7 +290,8 @@ def up():
         (LOCAL / "run/active.json").unlink(missing_ok=True)
         PLIST.unlink(missing_ok=True)
         raise RuntimeError(f"Could not start server: {result.stderr.strip()}")
-    print("Loading Inkling on Metal…", flush=True)
+    label = f"Inkling ({variant})" if variant is not None else "Inkling"
+    print(f"Loading {label} on Metal…", flush=True)
     started = time.monotonic()
     try:
         while time.monotonic() - started < cfg["startup_timeout_seconds"]:
@@ -292,7 +321,11 @@ def status():
         print("Model sleeping (unloaded; next request reloads it)" if sleeping else "Model loaded")
     except (OSError, ValueError, urllib.error.URLError):
         pass
-    print(f"Model: {cfg['model_alias']} | context: {cfg['context']} | slots: {cfg['parallel']}")
+    variant = cfg.get("variant")
+    model_info = f"{cfg['model_alias']} (variant: {variant})" if variant else cfg["model_alias"]
+    print(f"Model: {model_info} | context: {cfg['context']} | slots: {cfg['parallel']}")
+    if variant:
+        print(f"Sampling: temp={cfg['temperature']} | top_p={cfg['top_p']}")
     print(f"API: http://{cfg['host']}:{cfg['port']} | PID: {current['pid']}", flush=True)
     if current["pid"]:
         subprocess.run(["/bin/ps", "-p", str(backend_pid(current)), "-o", "pid=,rss=,%cpu=,etime="], check=False)
@@ -307,7 +340,7 @@ def connection_config():
     print(f"API key file: {KEY}\nCopy key: ./inkling key --copy")
 
 
-def missing_parts():
+def missing_parts(variant=None):
     """Size checks avoid re-hashing large model files on each normal start."""
     try:
         binary = server_path()
@@ -315,9 +348,13 @@ def missing_parts():
         return True
     if not os.access(binary, os.X_OK) or not KEY.exists() or not KEY.read_text().strip():
         return True
+    spec = manifest()
+    files = list(spec["files"])
+    if variant is not None:
+        files.extend(variant_files(spec, variant))
     return any(not (LOCAL / "models" / item["name"]).is_file()
                or (LOCAL / "models" / item["name"]).stat().st_size != item["size"]
-               for item in manifest()["files"])
+               for item in files)
 
 
 def positive_int(value):
@@ -397,12 +434,16 @@ def main():
         return mlx_backend.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Native Inkling inference")
     sub = parser.add_subparsers(dest="command", required=True)
+    variants = variant_names()
     for name, help_text in [("setup", "Download and verify pinned runtime/model files"),
                             ("up", "Start the server and wait until ready"),
                             ("down", "Stop the server and release runtime memory"),
                             ("status", "Show readiness and resource use"),
                             ("config", "Show API connection settings (no secret)")]:
-        sub.add_parser(name, help=help_text)
+        item = sub.add_parser(name, help=help_text)
+        if name in ("setup", "up") and variants:
+            item.add_argument("variant", nargs="?", choices=variants,
+                              help="Optional model variant (default: base model)")
     sub.add_parser("mlx", help="Manage the optional MLX backend (./inkling mlx --help)")
     launcher = sub.add_parser("pi-launcher", help="Generate a local T3 executable for installed Node and Pi")
     launcher.add_argument("--node", help="Path to Node (default: find node on PATH)")
@@ -416,6 +457,9 @@ def main():
     query.add_argument("--reasoning", choices=["low", "medium", "high"])
     query.add_argument("--timeout", type=positive_float, default=300)
     doctor = sub.add_parser("doctor", help="Check files, configuration, and launchd")
+    if variants:
+        doctor.add_argument("variant", nargs="?", choices=variants,
+                            help="Optional model variant to check")
     doctor.add_argument("--hashes", action="store_true", help="Re-hash the complete model files")
     logs = sub.add_parser("logs", help="Show the last 80 server log lines")
     logs.add_argument("--follow", action="store_true")
@@ -431,16 +475,22 @@ def main():
                 if args.command == "setup":
                     if job() is not None:
                         raise RuntimeError("Stop the server before setup.")
-                    setup()
+                    variant = getattr(args, "variant", None)
+                    setup() if variant is None else setup(variant)
                 elif args.command == "up":
-                    up()
+                    variant = getattr(args, "variant", None)
+                    up() if variant is None else up(variant)
                 elif args.command == "remove":
                     if job() is not None:
                         raise RuntimeError("Run down before removing model files.")
                     if not args.yes and input("Delete Inkling model downloads? Type yes: ").strip() != "yes":
                         print("Cancelled.")
                         return 0
-                    for item in manifest()["files"]:
+                    spec = manifest()
+                    files = list(spec["files"])
+                    for name in spec.get("variants", {}):
+                        files.extend(variant_files(spec, name))
+                    for item in files:
                         path = LOCAL / "models" / item["name"]
                         path.unlink(missing_ok=True)
                         path.with_name(path.name + ".partial").unlink(missing_ok=True)
@@ -459,8 +509,9 @@ def main():
         elif args.command == "ask":
             ask(args)
         elif args.command == "doctor":
-            config()
-            prerequisites(args.hashes)
+            variant = getattr(args, "variant", None)
+            config(variant)
+            prerequisites(args.hashes, variant=variant)
             job()
             print("Runtime, model files, API key permissions, configuration, and launchd: OK")
         elif args.command == "key":

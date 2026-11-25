@@ -7,12 +7,12 @@ packages are included in the source distribution.
 
 ## Inference runtime
 
-`config/versions.json` pins an Unsloth build of llama.cpp. Its downloaded archive
-includes an MIT `LICENSE` with copyright attributed to the ggml authors. Keep
-that license with any redistributed runtime, together with any notices bundled
-with its libraries.
+`config/versions.json` pins an official llama.cpp release (`b12676`). Its
+downloaded archive includes an MIT `LICENSE` with copyright attributed to the
+ggml authors. Keep that license with any redistributed runtime, together with
+any notices bundled with its libraries.
 
-- [Pinned runtime release](https://github.com/unslothai/llama.cpp/releases/tag/b12588-mix-c0c3de8)
+- [Pinned runtime release](https://github.com/ggml-org/llama.cpp/releases/tag/b12676)
 - [llama.cpp source and license](https://github.com/ggml-org/llama.cpp)
 
 ## Model and image projector
@@ -23,7 +23,17 @@ lists Apache-2.0. Consult the files and notices at the pinned revision before
 redistributing model weights or the image projector.
 
 - [Model card and license metadata](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF)
-- [Pinned model files](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/ea0c79b2ecd73669e774c8519b79bfabfddbc027)
+- [Pinned model files](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/tree/8078d149286eec7193795413b9e0643da6d11fa1)
+
+## Optional Unbound LoRA variant
+
+When `./inkling setup unbound` or `./inkling up unbound` is used, Inkling Local
+downloads a pinned GGUF LoRA adapter from `nokeepai/Inkling-2-Mini-Unbound-GGUF`
+at the revision and hash in `config/versions.json`. The publisher's model card
+lists Apache-2.0.
+
+- [Unbound GGUF model card and license](https://huggingface.co/nokeepai/Inkling-2-Mini-Unbound-GGUF)
+- [Pinned Unbound files](https://huggingface.co/nokeepai/Inkling-2-Mini-Unbound-GGUF/tree/f3c6e33c45f70ab9d1eba8ba018081557e34d034)
 
 ## Optional MLX runtime
 

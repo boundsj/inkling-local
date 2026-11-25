@@ -17,6 +17,27 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def variant_spec(manifest, variant):
+    variants = manifest.get("variants", {})
+    if variant not in variants:
+        choices = ", ".join(sorted(variants)) or "none"
+        raise RuntimeError(f"Unknown variant '{variant}'. Available variants: {choices}.")
+    return variants[variant]
+
+
+def variant_files(manifest, variant):
+    """Return pinned files for a model variant."""
+    return [variant_spec(manifest, variant)["lora"]]
+
+
+def lora_path(manifest, variant, local_dir=None):
+    if variant is None:
+        return None
+    lora = variant_spec(manifest, variant)["lora"]
+    base = LOCAL if local_dir is None else Path(local_dir)
+    return base / "models" / lora["name"]
+
+
 def download(url, target, expected_hash):
     if target.exists():
         print(f"Verifying {target.name}…", flush=True)
@@ -37,18 +58,22 @@ def download(url, target, expected_hash):
     partial.rename(target)
 
 
-def setup():
+def setup(variant=None):
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise RuntimeError("This configuration requires an Apple silicon Mac.")
     if not callable(getattr(tarfile, "data_filter", None)):
         raise RuntimeError("Runtime extraction requires Python 3.11.4 or newer with tarfile data filter support.")
     manifest = json.loads((ROOT / "config/versions.json").read_text())
+    spec = variant_spec(manifest, variant) if variant is not None else None
     for name in ("models", "runtime", "downloads", "secrets", "run", "logs"):
         path = LOCAL / name
         path.mkdir(parents=True, exist_ok=True)
         path.chmod(0o700)
+    required_files = list(manifest["files"])
+    if spec is not None:
+        required_files.extend(variant_files(manifest, variant))
     needed = 0
-    for item in manifest["files"]:
+    for item in required_files:
         target = LOCAL / "models" / item["name"]
         partial = target.with_name(target.name + ".partial")
         existing = target if target.exists() else partial
@@ -75,11 +100,16 @@ def setup():
     base = f"https://huggingface.co/{manifest['model_repository']}/resolve/{manifest['model_revision']}"
     for item in manifest["files"]:
         download(f"{base}/{item['name']}", LOCAL / "models" / item["name"], item["sha256"])
+    if spec is not None:
+        lora = spec["lora"]
+        lora_url = f"https://huggingface.co/{spec['repository']}/resolve/{spec['revision']}/{lora['name']}"
+        download(lora_url, LOCAL / "models" / lora["name"], lora["sha256"])
     key = LOCAL / "secrets/api-key"
     if not key.exists():
         key.write_text("inkling-" + secrets.token_urlsafe(32) + "\n")
     key.chmod(0o600)
-    print("Setup complete. Run ./inkling up.")
+    cmd = f"./inkling up {variant}" if variant is not None else "./inkling up"
+    print(f"Setup complete. Run {cmd}.")
 
 
 if __name__ == "__main__":

@@ -37,6 +37,11 @@ model after five idle minutes and reloads it on the next request. Use
 `./inkling status` to see its state or `./inkling down` to stop the service.
 Your downloads stay on disk.
 
+To run the optional uncensored LoRA variant (`nokeepai/Inkling-2-Mini-Unbound`
+v2.1) on the same `inkling-2-mini` API alias with its recommended sampling
+(`temperature = 0.6`, `top_p = 0.95`), stop any running server and start with
+`./inkling up unbound`.
+
 ## Connect your tools
 
 Use model `inkling-2-mini` and the generated key in `local/secrets/api-key`.

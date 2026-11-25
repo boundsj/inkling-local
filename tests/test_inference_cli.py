@@ -194,6 +194,41 @@ class LocalConfigurationTests(unittest.TestCase):
                 (root / "local/inference.toml").write_text('unexpected = true\n')
                 with self.assertRaisesRegex(RuntimeError, "Unknown"):
                     inkling.config()
+                (root / "local/inference.toml").write_text('variant = "unbound"\n')
+                with self.assertRaisesRegex(RuntimeError, "Unknown"):
+                    inkling.config()
+
+    def test_unbound_variant_preserves_alias_applies_sampling_and_passes_lora(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "config").mkdir()
+            (root / "local").mkdir()
+            repo = Path(__file__).resolve().parents[1]
+            (root / "config/inference.toml").write_bytes((repo / "config/inference.toml").read_bytes())
+            (root / "config/versions.json").write_bytes((repo / "config/versions.json").read_bytes())
+            (root / "local/inference.toml").write_text("context = 65536\ntemperature = 1.0\ntop_p = 1.0\n")
+            with patch.object(inkling, "ROOT", root), \
+                 patch.object(inkling, "LOCAL", root / "local"), \
+                 patch.object(inkling, "server_path", return_value=Path("/usr/local/bin/llama-server")):
+                base_cfg = inkling.config()
+                unbound_cfg = inkling.config("unbound")
+                base_args = inkling.arguments(base_cfg)
+                unbound_args = inkling.arguments(unbound_cfg)
+                with self.assertRaisesRegex(RuntimeError, "Unknown variant"):
+                    inkling.config("nonexistent")
+                with self.assertRaisesRegex(RuntimeError, "Unknown variant"):
+                    inkling.validate_config({**base_cfg, "variant": "nonexistent"})
+            self.assertNotIn("variant", base_cfg)
+            self.assertEqual(unbound_cfg["variant"], "unbound")
+            self.assertEqual(unbound_cfg["model_alias"], "inkling-2-mini")
+            self.assertEqual(unbound_cfg["context"], 65536)
+            self.assertEqual((unbound_cfg["temperature"], unbound_cfg["top_p"]), (0.6, 0.95))
+            self.assertNotIn("--lora", base_args)
+            self.assertIn("--lora", unbound_args)
+            lora_arg = unbound_args[unbound_args.index("--lora") + 1]
+            self.assertTrue(lora_arg.endswith("Inkling-2-Mini-Unbound-v2.1-LoRA-r64.gguf"))
+            self.assertEqual(unbound_args[unbound_args.index("--temp") + 1], "0.6")
+            self.assertEqual(unbound_args[unbound_args.index("--top-p") + 1], "0.95")
 
 
 if __name__ == "__main__":

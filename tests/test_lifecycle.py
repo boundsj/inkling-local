@@ -73,10 +73,31 @@ class LifecycleTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_repeat_start_preserves_running_configuration(self):
-        with patch.object(inkling, "job", return_value={"pid": 123}), patch.object(inkling, "ready", return_value=True), patch.object(inkling, "setup") as setup, patch.object(inkling.subprocess, "run") as run:
+        with patch.object(inkling, "job", return_value={"pid": 123}), \
+             patch.object(inkling, "ready", return_value=True), \
+             patch.object(inkling, "active_config", return_value=inkling.config()), \
+             patch.object(inkling, "setup") as setup_fn, \
+             patch.object(inkling.subprocess, "run") as run:
             inkling.up()
             run.assert_not_called()
-            setup.assert_not_called()
+            setup_fn.assert_not_called()
+
+    def test_switching_variant_while_running_requires_down_first(self):
+        with patch.object(inkling, "job", return_value={"pid": 123}), \
+             patch.object(inkling, "ready", return_value=True), \
+             patch.object(inkling, "active_config", return_value=inkling.config()), \
+             patch.object(inkling.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "Run ./inkling down before starting unbound"):
+                inkling.up("unbound")
+            run.assert_not_called()
+        with patch.object(inkling, "job", return_value={"pid": 123}), \
+             patch.object(inkling, "ready", return_value=True), \
+             patch.object(inkling, "active_config", return_value=inkling.config("unbound")), \
+             patch.object(inkling.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "Run ./inkling down before starting default"):
+                inkling.up()
+            inkling.up("unbound")
+            run.assert_not_called()
 
     def test_missing_parts_bootstrap_before_starting(self):
         failed_start = subprocess.CompletedProcess([], 1, "", "synthetic bootstrap refusal")
