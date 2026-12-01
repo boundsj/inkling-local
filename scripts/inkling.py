@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from setup import ROOT, LOCAL, digest, lora_path, setup, variant_files, variant_spec
+from setup import ROOT, LOCAL, digest, lora_path, model_file, required_model_files, setup, variant_files, variant_spec
 
 def service_label():
     """Follow an existing owned job; new checkouts get a distinct generic label."""
@@ -170,9 +170,7 @@ def prerequisites(check_hashes=False, variant=None):
     if not os.access(binary, os.X_OK):
         raise RuntimeError("llama-server is not executable. Run ./inkling setup.")
     spec = manifest()
-    files = list(spec["files"])
-    if variant is not None:
-        files.extend(variant_files(spec, variant))
+    files = required_model_files(spec, variant)
     setup_cmd = f"./inkling setup {variant}" if variant is not None else "./inkling setup"
     for item in files:
         path = LOCAL / "models" / item["name"]
@@ -189,7 +187,7 @@ def prerequisites(check_hashes=False, variant=None):
 def arguments(cfg):
     spec = manifest()
     args = [str(server_path()),
-            "--model", str(LOCAL / "models" / spec["files"][0]["name"]),
+            "--model", str(LOCAL / "models" / model_file(spec, cfg.get("variant"))["name"]),
             "--mmproj", str(LOCAL / "models" / spec["files"][1]["name"])]
     lora = lora_path(spec, cfg.get("variant"), LOCAL)
     if lora is not None:
@@ -349,9 +347,7 @@ def missing_parts(variant=None):
     if not os.access(binary, os.X_OK) or not KEY.exists() or not KEY.read_text().strip():
         return True
     spec = manifest()
-    files = list(spec["files"])
-    if variant is not None:
-        files.extend(variant_files(spec, variant))
+    files = required_model_files(spec, variant)
     return any(not (LOCAL / "models" / item["name"]).is_file()
                or (LOCAL / "models" / item["name"]).stat().st_size != item["size"]
                for item in files)
@@ -443,7 +439,7 @@ def main():
         item = sub.add_parser(name, help=help_text)
         if name in ("setup", "up") and variants:
             item.add_argument("variant", nargs="?", choices=variants,
-                              help="Optional model variant (default: base model)")
+                              help="Optional model variant (default: merged Pi model)")
     sub.add_parser("mlx", help="Manage the optional MLX backend (./inkling mlx --help)")
     launcher = sub.add_parser("pi-launcher", help="Generate a local T3 executable for installed Node and Pi")
     launcher.add_argument("--node", help="Path to Node (default: find node on PATH)")
@@ -488,6 +484,8 @@ def main():
                         return 0
                     spec = manifest()
                     files = list(spec["files"])
+                    if "default_merge" in spec:
+                        files.extend([spec["default_merge"]["lora"], spec["default_merge"]["output"]])
                     for name in spec.get("variants", {}):
                         files.extend(variant_files(spec, name))
                     for item in files:

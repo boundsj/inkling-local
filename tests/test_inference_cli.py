@@ -230,6 +230,34 @@ class LocalConfigurationTests(unittest.TestCase):
             self.assertEqual(unbound_args[unbound_args.index("--temp") + 1], "0.6")
             self.assertEqual(unbound_args[unbound_args.index("--top-p") + 1], "0.95")
 
+    def test_default_uses_merged_pi_and_base_variant_uses_unmerged_base(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "config").mkdir()
+            (root / "local").mkdir()
+            repo = Path(__file__).resolve().parents[1]
+            (root / "config/inference.toml").write_bytes((repo / "config/inference.toml").read_bytes())
+            (root / "config/versions.json").write_bytes((repo / "config/versions.json").read_bytes())
+            with patch.object(inkling, "ROOT", root), \
+                 patch.object(inkling, "LOCAL", root / "local"), \
+                 patch.object(inkling, "server_path", return_value=Path("/usr/local/bin/llama-server")):
+                default_cfg = inkling.config()
+                base_cfg = inkling.config("base")
+                unbound_cfg = inkling.config("unbound")
+                default_args = inkling.arguments(default_cfg)
+                base_args = inkling.arguments(base_cfg)
+                unbound_args = inkling.arguments(unbound_cfg)
+            self.assertNotIn("variant", default_cfg)
+            self.assertEqual(default_cfg["reasoning_effort"], "low")
+            self.assertEqual(base_cfg["variant"], "base")
+            self.assertEqual(base_cfg["reasoning_effort"], "low")
+            self.assertTrue(default_args[default_args.index("--model") + 1].endswith("Inkling-2-Mini-UD-Q8_K_XL-pi-merged.gguf"))
+            self.assertNotIn("--lora", default_args)
+            self.assertTrue(base_args[base_args.index("--model") + 1].endswith("Inkling-2-Mini-UD-Q8_K_XL.gguf"))
+            self.assertNotIn("--lora", base_args)
+            self.assertTrue(unbound_args[unbound_args.index("--model") + 1].endswith("Inkling-2-Mini-UD-Q8_K_XL.gguf"))
+            self.assertIn("--lora", unbound_args)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,7 +18,22 @@
       "sha256": "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
     }
   ],
+  "default_merge": {
+    "repository": "harness-hub/Inkling-2-Mini-pi-adapted-GGUF",
+    "revision": "610e917bb610be98cbfd0873ad1f28c56775cea5",
+    "lora": {
+      "name": "Inkling-2-Mini-pi-adapted-lora-F16.gguf",
+      "size": 26752000,
+      "sha256": "cb4e8974357f1014b161a57533e6aca626fcc55a0f4300ef61c08d671bbb78dc"
+    },
+    "output": {
+      "name": "Inkling-2-Mini-UD-Q8_K_XL-pi-merged.gguf",
+      "size": 22867452896,
+      "sha256": "2042f6287eb65dd6fbcc73c6efe8fa1ff4cdae9c3951157724e6952253321fdf"
+    }
+  },
   "variants": {
+    "base": {},
     "unbound": {
       "repository": "nokeepai/Inkling-2-Mini-Unbound-GGUF",
       "revision": "f3c6e33c45f70ab9d1eba8ba018081557e34d034",
