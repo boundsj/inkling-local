@@ -12,7 +12,7 @@ API on your Mac.
 Paste this into a coding agent running on your Mac:
 
 > Set up Inkling Local from https://github.com/boundsj/inkling-local. Check
-> for Apple silicon, Python 3.11.4 or newer, curl, and about 29 GB of free disk
+> for Apple silicon, Python 3.11.4 or newer, curl, and about 52 GB of free disk
 > space. Use an existing checkout if it is this project, and preserve its
 > local files. Otherwise clone the repo. Read README.md and AGENTS.md.
 > Run `./inkling setup`, `./inkling doctor`, `./inkling up`, then
@@ -31,16 +31,20 @@ cd inkling-local
 ./inkling down
 ```
 
-The first start downloads the model, image projector, and runtime, then checks
-their hashes. Downloads resume after an interruption. The server unloads the
-model after five idle minutes and reloads it on the next request. Use
-`./inkling status` to see its state or `./inkling down` to stop the service.
-Your downloads stay on disk.
+The first start downloads the model, Pi-adapted LoRA, image projector, and
+runtime, merges the default Pi-adapted model, and checks their hashes. Downloads
+resume after an interruption. The server unloads the model after five idle
+minutes and reloads it on the next request. Use `./inkling status` to see its
+state or `./inkling down` to stop the service. Your downloads stay on disk.
 
-To run the optional uncensored LoRA variant (`nokeepai/Inkling-2-Mini-Unbound`
-v2.1) on the same `inkling-2-mini` API alias with its recommended sampling
-(`temperature = 0.6`, `top_p = 0.95`), stop any running server and start with
-`./inkling up unbound`.
+By default, `./inkling up` serves the merged Pi-adapted model
+(`harness-hub/Inkling-2-Mini-pi-adapted-GGUF`). To switch variants, stop any
+running server first:
+
+- `./inkling up base` — run the unmerged base model.
+- `./inkling up unbound` — run the optional uncensored LoRA variant
+  (`nokeepai/Inkling-2-Mini-Unbound` v2.1) on the same `inkling-2-mini` API
+  alias with its recommended sampling (`temperature = 0.6`, `top_p = 0.95`).
 
 ## Connect your tools
 
