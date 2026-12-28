@@ -75,3 +75,60 @@ class PiLauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "regular local/bin"):
             generate(self.local, str(self.node), str(self.pi))
         self.assertEqual(list(external.iterdir()), [])
+
+    def test_launcher_falls_back_to_sibling_alias_and_path_when_pinned_node_is_removed(self):
+        installs = self.root / "mise-node"
+        old_bin = installs / "26.15.0" / "bin"
+        new_bin = installs / "26.15.1" / "bin"
+        old_bin.mkdir(parents=True)
+        new_bin.mkdir(parents=True)
+
+        def write_fake_node(path, version, marker):
+            path.write_text(
+                "#!/bin/sh\n"
+                f"if [ \"$1\" = -p ]; then printf '%s\\n' {shlex.quote(str(path))}; exit; fi\n"
+                f"if [ \"$1\" = --version ]; then printf '{version}\\n'; exit; fi\n"
+                "if [ \"$2\" = --version ]; then printf '1.6.0\\n'; exit; fi\n"
+                f"printf '{marker}\\n'\n"
+                "printf '%s\\n' \"$@\"\n")
+            path.chmod(0o700)
+
+        old_node = old_bin / "node"
+        new_node = new_bin / "node"
+        write_fake_node(old_node, "v26.15.0", "old-node")
+        write_fake_node(new_node, "v26.15.1", "new-node")
+
+        major_alias = installs / "26"
+        major_alias.symlink_to(installs / "26.15.0", target_is_directory=True)
+        lts_alias = installs / "lts"
+        lts_alias.symlink_to(installs / "26.15.0", target_is_directory=True)
+
+        launcher, _, _ = generate(self.local, str(old_node), str(self.pi))
+
+        # Simulate mise upgrading 26.15.0 -> 26.15.1 and removing the old version.
+        old_node.unlink()
+        major_alias.unlink()
+        major_alias.symlink_to(installs / "26.15.1", target_is_directory=True)
+        lts_alias.unlink()
+        lts_alias.symlink_to(installs / "26.15.1", target_is_directory=True)
+
+        result = subprocess.check_output([launcher, "--flag", "value"],
+                                         env={"PATH": "/usr/bin:/bin"}, text=True)
+        self.assertEqual(result.splitlines(), ["new-node", str(self.pi.resolve()), "--flag", "value"])
+
+        # Simulate all version-manager siblings disappearing, falling back to PATH.
+        major_alias.unlink()
+        lts_alias.unlink()
+        path_bin = self.root / "path-bin"
+        path_bin.mkdir()
+        path_node = path_bin / "node"
+        write_fake_node(path_node, "v28.0.0", "path-node")
+
+        result = subprocess.check_output([launcher, "--flag"],
+                                         env={"PATH": f"{path_bin}:/usr/bin:/bin"}, text=True)
+        self.assertEqual(result.splitlines(), ["path-node", str(self.pi.resolve()), "--flag"])
+
+        # With no node anywhere, exit 127 with an actionable message.
+        proc = subprocess.run([launcher], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 127)
+        self.assertIn("inkling pi-launcher", proc.stderr)
